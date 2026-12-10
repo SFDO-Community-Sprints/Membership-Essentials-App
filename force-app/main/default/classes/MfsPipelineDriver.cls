@@ -87,7 +87,8 @@ public class MfsPipelineDriver {
         return [
             SELECT Status__c, Failure_Information__c, Account__c, Account_Import_Status__c, Contact__c,
                    Product__c, Campaign_Import_Status__c, Price_Book_Entry__c, Opportunity__c,
-                   Recipient__c, Membership__c, Membership_Finder_Ran__c, Membership_Product_Changed__c
+                   Recipient__c, Membership__c, Membership_Finder_Ran__c, Membership_Product_Changed__c,
+                   Campaign__c
             FROM Membership_Form_Submission__c WHERE Id = :mfsId
         ];
     }

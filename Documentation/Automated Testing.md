@@ -198,6 +198,23 @@ The baseline and renewal-after-grace rows come from a fresh dev scratch org. It 
 | Buying institutional membership | Fail | The membership is now `Corporate` ([#310](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/310)), but the organisation's other contacts get no contact role | [#332](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/332) |
 | Gift and standard membership together | Fail | The gift is matched to the payor's own membership, so no membership is created for the giftee | [#311](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/311) |
 
+### Step tests
+
+Single-step tests that drive one submission to a known failure point. Run on 2026-12-09 in a dev scratch org (*verified*), with `community_sprint_december2026` at 3b6b16a deployed. The org's `DPEV_Listener_Campaign_Finder` matched the repo's copy.
+
+| Class | Test | Result | Issue |
+|---|---|---|---|
+| `CreateOpportunityStep_TEST` | Blank `SalePrice__c` still creates the line item | Fail: the submission fails with "Failed to Create Opportunity Line Item" | [#273](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/273) |
+| | Line item fault records the Opportunity on the MFS and tells the admin how to retry | Fail: `Opportunity__c` stays blank | [#303](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/303) |
+| | A retry after a line item fault creates no second Opportunity | Fail: a second Opportunity is created | [#303](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/303) |
+| `CampaignFinder_TEST` | Name only, code only, inactive campaign, no campaign given | Pass. The lookup is `(Name OR Code) AND IsActive` now, so the "requires both" bug in the issue text is already gone | [#302](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/302) |
+| | Both given, pointing at different campaigns: the code wins | Fail: the name's campaign is linked. The lookup takes the first record that matches either | [#302](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/302) |
+| `NotFoundFailures_TEST` | No product for the SKU; no price book entry; campaign not found | Pass. Each sets `Failed` with a reason | [#291](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/291) |
+
+The #273 and #303 tests force the line item fault with a blank price. Once #273 is fixed that stops faulting, so change `forceLineItemFault()` to another way of failing the line item.
+
+DEP-10 (#291) lists faults on Get Records elements and a missing fault connector. Apex can't make a query throw inside a flow, and Salesforce won't let a test rename the standard price book to hide it from the Price Book step, so those aren't covered here. They need a static check on the fault connectors or a run in an org.
+
 ### Open items
 
 - **Duplicate memberships from one submission.** Two automations can each publish `DPEV_Create_Membership__e` for the same MFS. The MFS process (`BPEV_Listener_Membership_Form_Business_Process`) creates the Opportunity and its line item before it reaches the membership step, so the line item is inserted with `Membership__c` blank. That fires `Opportunity_Line_Item_After_Membership`, whose `BPEV_Membership_Transaction__e` listener also publishes the create event if `Membership_Finder_Ran__c` is true and the MFS has no Membership yet. Event delivery order decides whether both publish. That fits the two-membership failures seen once on 2026-11-17 and not reproduced from the repo. *(Read from the flow metadata; the ordering hasn't been forced in an org.)* Removing the line-item entry point ([#230](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/230), [#278](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/278)) closes this route. See [#331](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/331) and [#260](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/260).
