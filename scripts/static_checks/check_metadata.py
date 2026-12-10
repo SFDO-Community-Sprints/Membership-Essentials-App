@@ -81,6 +81,74 @@ def c282(m):
     return [f"{c} uses _Test" for c in m.classes if c.endswith("_Test")]
 
 
+# DEP-10 (#291): the faults the issue lists, per flow. An empty list means every fault connector in the flow.
+DEP10 = {
+    "DPEV_Listener_Find_Create_Recipient": ["Get_MFS_Recipient"],
+    "DPEV_Listener_Find_Price_Book_Entry": ["Get_The_Standard_Pricebook", "Get_pricebook_entry"],
+    "DPEV_Listener_Find_Product": ["Get_Products"],
+    "DPEV_Listener_Campaign_Finder": ["Find_Existing_Campaign"],
+    "DPEV_Listener_Create_Opportunity": ["Membership_Form_Submission_Record"],
+    "DPEV_Listener_Membership_Create_Flow": [],
+    "DPEV_Listener_Membership_Finder": ["Get_Matching_Products", "GetMembership"],
+}
+
+
+def sets_failed(el):
+    """True if this flow element assigns Status__c = Failed (an assignment, or a record update's inputs)."""
+    for tag in ("assignmentItems", "inputAssignments"):
+        for item in el.findall(NS + tag):
+            ref = item.findtext(NS + "assignToReference") or item.findtext(NS + "field") or ""
+            val = item.find(NS + "value")
+            if ref.endswith("Status__c") and val is not None and val.findtext(NS + "stringValue") == "Failed":
+                return True
+    return False
+
+
+def reaches_failed(root, start):
+    """Follow connectors from start; True if any element on the way sets Status__c = Failed."""
+    elements = {}
+    for el in root:
+        name = el.findtext(NS + "name")
+        if name and any(c.tag == NS + "locationX" for c in el):
+            elements[name] = el
+    seen, todo = set(), [start]
+    while todo:
+        n = todo.pop()
+        if n in seen or n not in elements:
+            continue
+        seen.add(n)
+        el = elements[n]
+        if sets_failed(el):
+            return True
+        todo += [r.text for r in el.iter(NS + "targetReference")]
+    return False
+
+
+@check("C291", "#291", "DEP-10: the listed faults reach an element that sets Status__c = Failed")
+def c291(m):
+    out = []
+    for flow, names in DEP10.items():
+        if flow not in m.flows:
+            continue
+        root = m.xml(m.flows[flow])
+        for el in root:
+            name = el.findtext(NS + "name")
+            if not name or not any(c.tag == NS + "locationX" for c in el):
+                continue
+            if el.tag not in (NS + "recordLookups", NS + "recordCreates", NS + "recordUpdates", NS + "recordDeletes"):
+                continue
+            if names and name not in names:
+                continue
+            fault = el.find(NS + "faultConnector")
+            if fault is None:
+                if names:  # listed by name: a missing connector is the finding. "Every fault" flows skip elements that have none.
+                    out.append(f"{flow}: {name} has no fault connector")
+                continue
+            if not reaches_failed(root, fault.findtext(NS + "targetReference")):
+                out.append(f"{flow}: fault of {name} never sets Status__c = Failed")
+    return out
+
+
 @check("C294", "#294", "Every platform-event publish has a fault connector")
 def c294(m):
     return [f"{fl}: {el} ({obj}) has no fault connector"

@@ -5,6 +5,7 @@ C088  # #88  custom objects/fields without descriptions
 C230  # #230 Opportunity_Line_Item_After_Membership still active
 C279  # #279 Membership_Finder publishes a BPEV event
 C282  # #282 two test classes use _Test
+C291  # #291 DEP-10: faults that only log (fix in Flow Builder)
 C294  # #294 platform-event publishes without fault connectors
 C295  # #295 obsolete Create_Opportunity_Create_DPEV_Flow (fix branch 295-delete-obsolete-create-opportunity-flow)
 C296  # #296 Create_Membership_DPEV__e still exists

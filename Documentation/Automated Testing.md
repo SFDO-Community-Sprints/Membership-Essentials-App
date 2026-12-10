@@ -213,7 +213,7 @@ The baseline and renewal-after-grace rows come from a fresh dev scratch org. It 
 
 ## Static metadata checks
 
-`scripts/static_checks/check_metadata.py` parses `force-app` XML and asserts the intended state of open issues (obsolete flows gone, listener names per rule N2, fault connectors on event publishes, field descriptions, and so on). It needs only Python 3 and no org:
+`scripts/static_checks/check_metadata.py` parses `force-app` XML and asserts the intended state of open issues (obsolete flows gone, listener names per rule N2, fault connectors on event publishes, DEP-10's fault paths reaching `Failed` ([#291](https://github.com/SFDO-Community-Sprints/Membership-Essentials-App/issues/291)), field descriptions, and so on). It needs only Python 3 and no org:
 
 ```bash
 python3 scripts/static_checks/check_metadata.py -v
