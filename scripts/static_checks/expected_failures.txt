@@ -1,0 +1,13 @@
+# Checks known to be red because their issue is not fixed yet.
+# Remove a line when you fix the issue: the run fails if a listed check passes.
+# Read from metadata only, not verified in an org.
+C088  # #88  custom objects/fields without descriptions
+C230  # #230 Opportunity_Line_Item_After_Membership still active
+C279  # #279 Membership_Finder publishes a BPEV event
+C282  # #282 two test classes use _Test
+C294  # #294 platform-event publishes without fault connectors
+C295  # #295 obsolete Create_Opportunity_Create_DPEV_Flow (fix branch 295-delete-obsolete-create-opportunity-flow)
+C296  # #296 Create_Membership_DPEV__e still exists
+C297  # #297 leftover test flows (fix branch 297-delete-leftover-flows)
+C298  # #298 listener names do not follow N2
+C299  # #299 record-triggered flows do not follow N3

@@ -211,6 +211,18 @@ The baseline and renewal-after-grace rows come from a fresh dev scratch org. It 
 
 ---
 
+## Static metadata checks
+
+`scripts/static_checks/check_metadata.py` parses `force-app` XML and asserts the intended state of open issues (obsolete flows gone, listener names per rule N2, fault connectors on event publishes, field descriptions, and so on). It needs only Python 3 and no org:
+
+```bash
+python3 scripts/static_checks/check_metadata.py -v
+```
+
+Each check fails until its issue is fixed. Known-red checks are listed in `scripts/static_checks/expected_failures.txt`. The run exits non-zero if an unlisted check fails, or if a listed check now passes, so the list only shrinks. When you fix an issue, delete its line in the same pull request.
+
+These results are read from metadata, not verified in an org. Not yet covered because the target state is undecided: #300 (tag format), #140 (obsolete list), #74 and #76 (data-model decisions).
+
 ## Traps
 
 **Keep test state out of static variables.** *(Verified.)* A `deliver()` that delivers events resets the test class's statics to their initial values (see [How event delivery works](#how-event-delivery-works-in-a-test)). An Id held in a static becomes null, so a snapshot query finds no rows and the MFS looks deleted; a static list of results empties partway through. This is the likely cause of a problem seen earlier: a `for` loop with snapshots between `deliver()` calls stopped after two passes, and a variant threw `NullPointerException: Argument 1 cannot be null` right after `deliver()`. The original loop wasn't kept, so that link is inferred. Loops are safe once their state is local: 16 rounds in a `for` loop with a local trail behaved exactly like 16 written-out calls *(verified)*.
