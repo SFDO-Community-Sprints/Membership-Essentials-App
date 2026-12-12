@@ -15,6 +15,18 @@ private without sharing class MembershipHandler_TEST {
 
     }
 
+    private static Id assertRole(Id membershipId, String lastName, Boolean expectedPrimary) {
+        List<Membership_Contact_Role__c> roles = [
+            SELECT Id, Start_Date__c, Is_Primary__c
+            FROM Membership_Contact_Role__c
+            WHERE Membership__c = :membershipId AND Contact__r.LastName = :lastName
+        ];
+        System.assertEquals(1, roles.size(), 'Expected one MCR for ' + lastName);
+        System.assertEquals(expectedPrimary, roles[0].Is_Primary__c, 'Primary flag for ' + lastName);
+        System.assertEquals(Date.today(), roles[0].Start_Date__c, 'Start date for ' + lastName);
+        return roles[0].Id;
+    }
+
     @isTest
     private static void testInsertMembershipWithPrimaryCreatesMCR() {
         Membership__c m = new Membership__c(
@@ -27,13 +39,8 @@ private without sharing class MembershipHandler_TEST {
         );
         insert m;
 
-        List<Membership_Contact_Role__c> mcrs = [
-            SELECT Id, Start_Date__c, Is_Primary__c
-            FROM Membership_Contact_Role__c
-        ];
-        System.assertEquals(1, mcrs.size(), 'Expected 1 MCR');
-        System.assert(mcrs[0].Is_Primary__c, 'Should be primary');
-        System.assertEquals(Date.today(), mcrs[0].Start_Date__c);
+        assertRole(m.Id, 'Member', true);
+        assertRole(m.Id, 'OtherMember', false);
     }
 
     @isTest
@@ -51,13 +58,8 @@ private without sharing class MembershipHandler_TEST {
         m.Primary_Contact__c = null;
         update m;
 
-        List<Membership_Contact_Role__c> mcrs = [
-            SELECT Id, Start_Date__c, Is_Primary__c
-            FROM Membership_Contact_Role__c
-        ];
-        System.assertEquals(1, mcrs.size(), 'Expected 1 MCR');
-        System.assert(!mcrs[0].Is_Primary__c, 'Should not be primary');
-        System.assertEquals(Date.today(), mcrs[0].Start_Date__c);
+        assertRole(m.Id, 'Member', false);
+        assertRole(m.Id, 'OtherMember', false);
     }
 
     @isTest
@@ -107,30 +109,12 @@ private without sharing class MembershipHandler_TEST {
             Type__c = 'Corporate'
         );
         insert m;
-        insert new Membership_Contact_Role__c(
-            Membership__c = m.Id,
-            Contact__c = [SELECT Id FROM Contact WHERE LastName = 'OtherMember'].Id
-        );
+        Id otherRoleId = assertRole(m.Id, 'OtherMember', false);
 
         m.Primary_Contact__c = [SELECT Id FROM Contact WHERE LastName = 'OtherMember'].Id;
-        update m;   
+        update m;
 
-        List<Membership_Contact_Role__c> mcrs = [
-            SELECT Id, Start_Date__c, Is_Primary__c
-            FROM Membership_Contact_Role__c
-            WHERE Contact__c != :m.Primary_Contact__c
-        ];
-        System.assertEquals(1, mcrs.size(), 'Expected 1 MCR');
-        System.assert(!mcrs[0].Is_Primary__c, 'Should not be primary');
-        System.assertEquals(Date.today(), mcrs[0].Start_Date__c);
-
-        mcrs = [
-            SELECT Id, Start_Date__c, Is_Primary__c
-            FROM Membership_Contact_Role__c
-            WHERE Contact__c = :m.Primary_Contact__c
-        ];
-        System.assertEquals(1, mcrs.size(), 'Expected 1 MCR');
-        System.assert(mcrs[0].Is_Primary__c, 'Should be primary');
-        System.assertEquals(Date.today(), mcrs[0].Start_Date__c);
+        assertRole(m.Id, 'Member', false);
+        System.assertEquals(otherRoleId, assertRole(m.Id, 'OtherMember', true), 'Promote the existing role');
     }
 }

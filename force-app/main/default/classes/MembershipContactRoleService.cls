@@ -1,5 +1,5 @@
 // This class is `without sharing` to ensure data integrity
-// TODO(flow-migration): Creates and deactivates household Membership_Contact_Role__c records when Contacts are added to or moved between Accounts.
+// TODO(flow-migration): Manages account contact roles when memberships are created or contacts change accounts.
 public without sharing class MembershipContactRoleService {
     @TestVisible private ConfigurationService cs;
 
@@ -36,6 +36,43 @@ public without sharing class MembershipContactRoleService {
         update mcrs;
     }
 
+    /**
+     * Adds missing roles for contacts already on the account when a shared membership starts.
+     * @param newMemberships Memberships from the current insert only.
+     */
+    public void addContactRolesForNewMemberships(List<Membership__c> newMemberships) {
+        List<String> applicableMembershipTypes = cs.getNonIndividualMembershipTypes();
+        Map<Id, Membership__c> memberships = new Map<Id, Membership__c>();
+        for (Membership__c m : newMemberships) {
+            if (m.Account__c != null && applicableMembershipTypes.contains(m.Type__c)) {
+                memberships.put(m.Id, m);
+            }
+        }
+        if (memberships.isEmpty()) {
+            return;
+        }
+
+        Map<Id, List<Membership__c>> byAccount = groupByAccount(memberships.values());
+        List<Membership_Contact_Role__c> toInsert = new List<Membership_Contact_Role__c>();
+        for (Contact c : [
+            SELECT Id, AccountId, (SELECT Membership__c FROM Membership_Contact_Roles__r
+                                   WHERE Membership__c IN :memberships.keySet())
+            FROM Contact
+            WHERE AccountId IN :byAccount.keySet()
+        ]) {
+            Set<Id> existingMembershipIds = new Set<Id>();
+            for (Membership_Contact_Role__c role : c.Membership_Contact_Roles__r) {
+                existingMembershipIds.add(role.Membership__c);
+            }
+            for (Membership__c m : byAccount.get(c.AccountId)) {
+                if (!existingMembershipIds.contains(m.Id)) {
+                    toInsert.add(createMemberRole(c.Id, m));
+                }
+            }
+        }
+        insert toInsert;
+    }
+
     public void addContactRolesForAddedContacts(
         Map<Id, Id> addedContactsToHouseholdsMap
     ) {
@@ -43,7 +80,6 @@ public without sharing class MembershipContactRoleService {
         // have been added.
 
         List<String> applicableMembershipTypes = cs.getNonIndividualMembershipTypes();
-        String householdMemberRole = cs.getHouseholdMemberRole();
 
         List<Membership__c> memberships = [
             SELECT Id, Name, Type__c, End_Date__c, Account__c
@@ -54,15 +90,7 @@ public without sharing class MembershipContactRoleService {
                   AND (End_Date__c >= :Date.today() OR Does_Not_Expire__c = true)
         ];
 
-        // Process them into a Map<Id, List<Membership__c>> keyed on Account Id
-        Map<Id, List<Membership__c>> membershipMap = new Map<Id,  List<Membership__c>>();
-        for (Membership__c m : memberships) {
-            if (!membershipMap.containsKey(m.Account__c)) {
-                membershipMap.put(m.Account__c, new List<Membership__c>());
-            }
-
-            membershipMap.get(m.Account__c).add(m);
-        }
+        Map<Id, List<Membership__c>> membershipMap = groupByAccount(memberships);
 
         // Iterate over Contacts and accumulate a list of new Membership Contact Roles.
         List<Membership_Contact_Role__c> toInsert = new List<Membership_Contact_Role__c>();
@@ -72,19 +100,32 @@ public without sharing class MembershipContactRoleService {
             }
         
             for (Membership__c m : membershipMap.get(addedContactsToHouseholdsMap.get(contactId))) {
-                toInsert.add(
-                    new Membership_Contact_Role__c(
-                        Name = m.Name + ' ' + String.valueOf(Date.today().year()),
-                        Contact__c = contactId,
-                        Membership__c = m.Id,
-                        Role__c = householdMemberRole,
-                        Start_Date__c = Date.today(),
-                        End_Date__c = m.End_Date__c
-                    )
-                );
+                toInsert.add(createMemberRole(contactId, m));
             }
         }
 
         insert toInsert;
+    }
+
+    private Map<Id, List<Membership__c>> groupByAccount(List<Membership__c> memberships) {
+        Map<Id, List<Membership__c>> byAccount = new Map<Id, List<Membership__c>>();
+        for (Membership__c m : memberships) {
+            if (!byAccount.containsKey(m.Account__c)) {
+                byAccount.put(m.Account__c, new List<Membership__c>());
+            }
+            byAccount.get(m.Account__c).add(m);
+        }
+        return byAccount;
+    }
+
+    private Membership_Contact_Role__c createMemberRole(Id contactId, Membership__c membership) {
+        return new Membership_Contact_Role__c(
+            Name = membership.Name + ' ' + String.valueOf(Date.today().year()),
+            Contact__c = contactId,
+            Membership__c = membership.Id,
+            Role__c = cs.getHouseholdMemberRole(),
+            Start_Date__c = Date.today(),
+            End_Date__c = membership.End_Date__c
+        );
     }
 }
