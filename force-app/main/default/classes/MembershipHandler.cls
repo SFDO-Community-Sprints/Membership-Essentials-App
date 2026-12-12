@@ -10,7 +10,6 @@ public with sharing class MembershipHandler extends TriggerHandler{
     
     private Map<Id, Membership__c> newMembershipsMap;
     private Map<Id, Membership__c> oldMembershipsMap;
-    private Map<Id, Membership_Contact_Role__c> touchedRolesIds;
     @TestVisible private ConfigurationService cs;
     
     public MembershipHandler(){
@@ -24,7 +23,8 @@ public with sharing class MembershipHandler extends TriggerHandler{
     }
     
     public override void afterInsert(){
-         managePrimaryContactRole();
+        managePrimaryContactRole();
+        new MembershipContactRoleService().addContactRolesForNewMemberships(newMembershipsMap.values());
         
         Set<Id> contactSet = new Set<Id>();
         Set<Id> accountSet = new Set<Id>();
@@ -61,97 +61,59 @@ public with sharing class MembershipHandler extends TriggerHandler{
     }
    
     
-    /*
-    public override void afterInsert(){
-        managePrimaryContactRole();
-    }*/
-    
     public override void afterUpdate(){
         managePrimaryContactRole();
     }
-    /**
-    * If when a membership is created or updated and primary contact is set or changed
-    * Check for a primary contact membership role for that contact, create if missing.
-    */
-    
-    private void managePrimaryContactRole (){
-        List<Id> membershipContacts = new List<Id>();
-        Set<String> newContactMembershipKey = new Set<String>();
-        Set<String> oldContactMembershipKey = new Set<String>();
-        Set<String> foundMembershipKeys = new Set<String>();
-        Set<String> promotedMembershipKeys = new Set<String>();
-        Map<Id, Id> keyPairsToPromote = new Map<Id, Id>();
-        Map<Id, Id> keyPairsToDemote = new Map<Id, Id>();
-        List<Membership_Contact_Role__c> contactRolesForCreate = new List<Membership_Contact_Role__c>();
-        List<Membership_Contact_Role__c> contactRolesForUpdate = new List<Membership_Contact_Role__c>();
-        List<Membership_Contact_Role__c> contactRolesToDemote = new List<Membership_Contact_Role__c>();
-        List<Membership_Contact_Role__c> contactRolesToPromote = new List<Membership_Contact_Role__c>();
-        Map<String, Membership_Contact_Role__c> rolesByContactMembId = new Map<String, Membership_Contact_Role__c>();
-        //check if we have any new records or changed contact roles
-        for(Id newMembershipId : this.newMembershipsMap.keySet()) {
-            Id newPrimContactId = newMembershipsMap.get(newMembershipId).Primary_Contact__c;
-            Id oldPrimContactId = oldMembershipsMap.containsKey(newMembershipId) ? oldMembershipsMap.get(newMembershipId).Primary_Contact__c : null;
-            //Three scenarios to manage - newly created, edited to new record, edited to null
-            newContactMembershipKey.add('' + newPrimContactId + newMembershipId);
-            oldContactMembershipKey.add('' + oldPrimContactId + newMembershipId);
-            //New Membership Record
-            if (oldPrimContactId == null && newPrimContactId != null) {
-                contactRolesForCreate.add(createRole(newPrimContactId, newMembershipId, true));
+
+    // The submission flow can assign the primary after the contact already has a role.
+    private void managePrimaryContactRole() {
+        Map<Id, Id> toPromote = new Map<Id, Id>();
+        Map<Id, Id> toDemote = new Map<Id, Id>();
+        for (Membership__c membership : newMembershipsMap.values()) {
+            Membership__c previous = oldMembershipsMap.get(membership.Id);
+            Id oldPrimary = previous == null ? null : previous.Primary_Contact__c;
+            if (oldPrimary == membership.Primary_Contact__c) {
+                continue;
             }
-            //Updated membership, values changed
-            if (newPrimContactId != null && oldPrimContactId != null && newPrimContactId != oldPrimContactId) {
-                keyPairsToPromote.put(newPrimContactId, newMembershipId);
-                keyPairsToDemote.put(oldPrimContactId, newMembershipId);
-                promotedMembershipKeys.add('' + newPrimContactId + newMembershipId);
+            if (oldPrimary != null) {
+                toDemote.put(membership.Id, oldPrimary);
             }
-            //Updated membership changed to null
-            if (newPrimContactId == null && oldPrimContactId != null) {
-                keyPairsToDemote.put(oldPrimContactId, newMembershipId);
+            if (membership.Primary_Contact__c != null) {
+                toPromote.put(membership.Id, membership.Primary_Contact__c);
             }
         }
-        contactRolesToDemote = [SELECT Id, Name, Contact__c, Membership__c FROM Membership_Contact_Role__c WHERE
-                                Contact__c IN: keyPairsToDemote.keySet() AND Membership__c IN: keyPairsToDemote.values() ];
-        contactRolesToPromote = [SELECT Id, Name, Contact__c, Membership__c FROM Membership_Contact_Role__c WHERE
-                                 Contact__c IN: keyPairsToPromote.keySet() AND Membership__c IN: keyPairsToPromote.values() ];
-        for(Membership_Contact_Role__c mcr : contactRolesToPromote){
-            foundMembershipKeys.add('' + mcr.Contact__c + mcr.Membership__c);
+
+        if (toPromote.isEmpty() && toDemote.isEmpty()) {
+            return;
         }
-        for(String idKey : promotedMembershipKeys){
-            if(!foundMembershipKeys.contains(idKey)){
-                contactRolesForCreate.add(createRole(idKey.left(18), idKey.right(18), true ));
+
+        List<Membership_Contact_Role__c> toUpdate = new List<Membership_Contact_Role__c>();
+        for (Membership_Contact_Role__c role : [
+            SELECT Id, Name, Contact__c, Membership__c
+            FROM Membership_Contact_Role__c
+            WHERE (Membership__c IN :toPromote.keySet() AND Contact__c IN :toPromote.values())
+               OR (Membership__c IN :toDemote.keySet() AND Contact__c IN :toDemote.values())
+        ]) {
+            if (toDemote.get(role.Membership__c) == role.Contact__c) {
+                toUpdate.add(demoteRole(role));
+            } else if (toPromote.get(role.Membership__c) == role.Contact__c) {
+                toUpdate.add(promoteRole(role));
+                toPromote.remove(role.Membership__c);
             }
         }
-        for(Membership_Contact_Role__c mcr : contactRolesToDemote){
-            String thisKey = '' + mcr.Contact__c + mcr.Membership__c;
-            if(oldContactMembershipKey.contains(thisKey)){
-                contactRolesForUpdate.add(demoteRole(mcr));
-            }
+
+        List<Membership_Contact_Role__c> toInsert = new List<Membership_Contact_Role__c>();
+        for (Id membershipId : toPromote.keySet()) {
+            toInsert.add(new Membership_Contact_Role__c(
+                Name = cs.getPrimaryMember(),
+                Contact__c = toPromote.get(membershipId),
+                Membership__c = membershipId,
+                Is_Primary__c = true,
+                Start_Date__c = Date.today()
+            ));
         }
-        for(Membership_Contact_Role__c mcr : contactRolesToPromote){
-            if(newContactMembershipKey.contains('' + mcr.Contact__c + mcr.Membership__c)) {
-                contactRolesForUpdate.add(promoteRole(mcr));
-            }
-        }
-        update contactRolesForUpdate;
-        insert contactRolesForCreate;
-    }
-    
-    private Membership_Contact_Role__c createRole(Id ContactId, Id MembershipId, Boolean primary){
-        String defaultName = '';
-        if(primary){
-            defaultName = cs.getPrimaryMember();
-        } else {
-            defaultName = cs.getMember();
-        }
-        
-        Membership_Contact_Role__c mcr = new Membership_Contact_Role__c(
-            Name = defaultName,
-            Contact__c = ContactId,
-            Membership__c = MembershipId,
-            Is_Primary__c = primary,
-            Start_Date__c = Date.today()
-        );
-        return mcr;
+        update toUpdate;
+        insert toInsert;
     }
     
     private Membership_Contact_Role__c demoteRole(Membership_Contact_Role__c mcr){
