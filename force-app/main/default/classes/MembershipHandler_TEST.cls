@@ -27,6 +27,77 @@ private without sharing class MembershipHandler_TEST {
         return roles[0].Id;
     }
 
+    private static User membershipCreator() {
+        User creator = new User(
+            ProfileId = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce'].Id,
+            Username = 'creator.' + UserInfo.getOrganizationId() + '.' + DateTime.now().getTime() + '@example.com',
+            LastName = 'Creator', Alias = 'creator', Email = 'creator@example.com',
+            TimeZoneSidKey = UserInfo.getTimeZone().getID(), LocaleSidKey = 'en_US',
+            EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
+        );
+        insert creator;
+
+        // The packaged management permission sets also grant access to contacts and roles.
+        PermissionSet access = new PermissionSet(Name = 'TestCreateMembership', Label = 'Test Create Membership');
+        insert access;
+        insert new List<ObjectPermissions>{
+            new ObjectPermissions(ParentId = access.Id, SObjectType = 'Account', PermissionsRead = true),
+            new ObjectPermissions(ParentId = access.Id, SObjectType = 'Membership__c',
+                PermissionsRead = true, PermissionsCreate = true)
+        };
+        insert new List<FieldPermissions>{
+            new FieldPermissions(ParentId = access.Id, SObjectType = 'Membership__c',
+                Field = 'Membership__c.Account__c', PermissionsRead = true, PermissionsEdit = true),
+            new FieldPermissions(ParentId = access.Id, SObjectType = 'Membership__c',
+                Field = 'Membership__c.Type__c', PermissionsRead = true, PermissionsEdit = true)
+        };
+        insert new PermissionSetAssignment(AssigneeId = creator.Id, PermissionSetId = access.Id);
+        return creator;
+    }
+
+    private static void assertReadDenied(Schema.SObjectType objectType) {
+        Schema.DescribeSObjectResult description = objectType.getDescribe();
+        try {
+            Database.query('SELECT Id FROM ' + description.getName() + ' LIMIT 1', AccessLevel.USER_MODE);
+            Assert.fail('The membership creator could read ' + description.getName());
+        } catch (QueryException denied) {
+            Assert.isFalse(description.isAccessible(), denied.getMessage());
+        }
+    }
+
+    @isTest
+    private static void testRestrictedCreatorGetsCompleteMembershipsWithoutContactAccess() {
+        User creator = membershipCreator();
+        Id accountId = [SELECT Id FROM Account].Id;
+        // Make the account visible even in orgs with private Account sharing.
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            update new Account(Id = accountId, OwnerId = creator.Id);
+        }
+        List<Membership__c> memberships = new List<Membership__c>{
+            new Membership__c(Name = 'Household', Account__c = accountId, Type__c = 'Household'),
+            new Membership__c(Name = 'Corporate', Account__c = accountId, Type__c = 'Corporate')
+        };
+
+        System.runAs(creator) {
+            assertReadDenied(Contact.SObjectType);
+            assertReadDenied(Membership_Contact_Role__c.SObjectType);
+            Assert.isFalse(Schema.sObjectType.Membership_Contact_Role__c.isCreateable(),
+                'The creator must lack permission to insert roles directly');
+
+            Test.startTest();
+            insert as user memberships;
+            Test.stopTest();
+
+            assertReadDenied(Contact.SObjectType);
+            assertReadDenied(Membership_Contact_Role__c.SObjectType);
+        }
+
+        assertRole(memberships[0].Id, 'Member', false);
+        assertRole(memberships[0].Id, 'OtherMember', false);
+        assertRole(memberships[1].Id, 'Member', false);
+        assertRole(memberships[1].Id, 'OtherMember', false);
+    }
+
     @isTest
     private static void testInsertMembershipWithPrimaryCreatesMCR() {
         Membership__c m = new Membership__c(

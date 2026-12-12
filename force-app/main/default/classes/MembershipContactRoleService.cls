@@ -1,5 +1,6 @@
-// This class is `without sharing` to ensure data integrity
 // TODO(flow-migration): Manages account contact roles when memberships are created or contacts change accounts.
+// A shared membership covers everyone on its account, including contacts the creator can't see.
+// Trigger maintenance runs without sharing so the set of roles is independent of record visibility.
 public without sharing class MembershipContactRoleService {
     @TestVisible private ConfigurationService cs;
 
@@ -37,7 +38,10 @@ public without sharing class MembershipContactRoleService {
     }
 
     /**
-     * Adds missing roles for contacts already on the account when a shared membership starts.
+     * Adds missing roles for contacts already on the account when a shared membership is created.
+     * An authorized membership insert must succeed even when the creator cannot read Contacts
+     * or create roles directly. The trigger uses system access only for the inserted memberships
+     * and their accounts' contacts. It returns no contact data to the creator.
      * @param newMemberships Memberships from the current insert only.
      */
     public void addContactRolesForNewMemberships(List<Membership__c> newMemberships) {
