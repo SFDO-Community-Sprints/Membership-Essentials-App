@@ -55,7 +55,7 @@ API version is 59.0 in both `sfdx-project.json` and `cumulusci.yml`.
 
 - **Pull requests target the sprint branch, not the default branch.** Each sprint has its own — read the live list with `git branch -r | grep -i sprint` rather than assuming. Branches from earlier sprints created by Metecho are prefixed `metecho/<sprint>__<task>`.
 - **The CLA bot checks the commit email.** It has to resolve to a GitHub account. Pull requests here have sat unmerged for months because the author committed with an address GitHub could not link, not because they skipped the agreement. Verify with `git config user.email` before pushing; after pushing, `gh api repos/SFDO-Community-Sprints/Membership-Essentials-App/commits/<sha> --jq .author.login` returning `null` means the link failed.
-- **Test class suffixes are inconsistent** — `_TEST` on three classes, `_Test` on two. Match the class you are extending rather than introducing a third form.
+- **Test classes use the `_TEST` suffix** — name new test classes `<Subject>_TEST`.
 - **Non-code contributions are first-class.** Documentation, test cases, field descriptions, and data-dictionary work are tracked as issues, several labelled `good first issue` or `non-code`.
 
 ## Traps worth knowing before you hit them
