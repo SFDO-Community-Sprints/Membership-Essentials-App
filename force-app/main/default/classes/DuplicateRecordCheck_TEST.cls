@@ -20,7 +20,7 @@ This license applies to all code in this LightningFlowComponents repository.
  * 
 **/
 @isTest
-public class DuplicateRecordCheck_Test{
+public class DuplicateRecordCheck_TEST{
     
     private static final Integer NUMBER_OF_LOOPS = 51; // This should be at least 51 for full test coverage.
     private static final Id MATCHING_ID = '001000000000RGMRGM';

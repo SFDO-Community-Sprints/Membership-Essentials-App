@@ -3,16 +3,16 @@
  */
 
 @isTest
-private class TriggerHandler_Test {
+private class TriggerHandler_TEST {
 
     private static final String TRIGGER_CONTEXT_ERROR = 'Trigger handler called outside of Trigger execution';
 
     private static String lastMethodCalled;
 
-    private static TriggerHandler_Test.TestHandler handler;
+    private static TriggerHandler_TEST.TestHandler handler;
 
     static {
-        handler = new TriggerHandler_Test.TestHandler();
+        handler = new TriggerHandler_TEST.TestHandler();
         // override its internal trigger detection
         handler.isTriggerExecuting = true;
     }
@@ -249,31 +249,31 @@ private class TriggerHandler_Test {
     private class TestHandler extends TriggerHandler {
 
         public override void beforeInsert() {
-            TriggerHandler_Test.lastMethodCalled = 'beforeInsert';
+            TriggerHandler_TEST.lastMethodCalled = 'beforeInsert';
         }
 
         public override void  beforeUpdate() {
-            TriggerHandler_Test.lastMethodCalled = 'beforeUpdate';
+            TriggerHandler_TEST.lastMethodCalled = 'beforeUpdate';
         }
 
         public override void beforeDelete() {
-            TriggerHandler_Test.lastMethodCalled = 'beforeDelete';
+            TriggerHandler_TEST.lastMethodCalled = 'beforeDelete';
         }
 
         public override void afterInsert() {
-            TriggerHandler_Test.lastMethodCalled = 'afterInsert';
+            TriggerHandler_TEST.lastMethodCalled = 'afterInsert';
         }
 
         public override void afterUpdate() {
-            TriggerHandler_Test.lastMethodCalled = 'afterUpdate';
+            TriggerHandler_TEST.lastMethodCalled = 'afterUpdate';
         }
 
         public override void afterDelete() {
-            TriggerHandler_Test.lastMethodCalled = 'afterDelete';
+            TriggerHandler_TEST.lastMethodCalled = 'afterDelete';
         }
 
         public override void afterUndelete() {
-            TriggerHandler_Test.lastMethodCalled = 'afterUndelete';
+            TriggerHandler_TEST.lastMethodCalled = 'afterUndelete';
         }
 
     }
